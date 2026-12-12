@@ -1,0 +1,14 @@
+import std;
+import net_proxy from "..";
+fn main() {
+    let exclude = ".svc,.cluster.local,10.42.0.0/16,10.43.0.0/16,fd42::/56,*.lab.test:6443";
+    let endpoints = ["https://kubernetes.default.svc", "http://dns.kube-system.svc.cluster.local", "https://10.42.1.10:6443", "https://[fd42::20]:6443", "https://[::1]", "http://127.0.0.8", "https://api.lab.test:6443"];
+    var route = net_proxy::Route { .. };
+    for url in endpoints { assert(net_proxy::select_proxy(url, true, "proxy:8080", "http://proxy:8443", exclude, route) == 0 && route.port == 0); }
+    assert(net_proxy::select_proxy("https://API.lab.test:443", true, "", "http://[2001:db8::1]:8080", exclude, route) == 0 && route.host[..] == "2001:db8::1" && route.port == 8080);
+    assert(net_proxy::select_proxy("https://external", true, "", "bad proxy", exclude, route) == 2 && route.port == 8080);
+    assert(net_proxy::select_proxy("https://external", true, "", "proxy", "10.0.0.0/33", route) == 3 && route.port == 8080);
+    assert(net_proxy::select_proxy("http://external", false, "proxy:8080", "", exclude, route) == 0 && route.port == 0);
+    assert(net_proxy::select_proxy("http://external", true, "socks5://Proxy:1080", "", exclude, route) == 0 && route.host[..] == "proxy" && route.scheme[..] == "socks5");
+    print("E2E OK");
+}
