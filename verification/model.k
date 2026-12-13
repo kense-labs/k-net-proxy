@@ -30,4 +30,18 @@ fn main() {
         let expected = str("CONNECT ", names[i], " HTTP/1.1\r\nHost: ", names[i], "\r\n\r\n");
         law(n, i < 3, req.len > 0, if i < 3 { req == expected } else { req.len == 0 }); n += 1;
     }
+    let addresses = ["127.0.0.1:6443", "[::1]:443", "API.TEST:65535", "host:0", "host:65536", ":1", "[bogus]:2", "host"];
+    let frames = ["\x05\x01\x00\x01\x7f\x00\x00\x01\x19\x2b", "\x05\x01\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x01\xbb", "\x05\x01\x00\x03\x08api.test\xff\xff", "", "", "", "", ""];
+    for i in 8 {
+        let bytes = net_proxy::socks_request(addresses[i]);
+        law(n, i < 3, bytes.len > 0, bytes[..] == frames[i]); n += 1;
+    }
+    let tails = ["\x01", "\x04", "\x03", "\x03\x00", "\x03\x01", "\x03\xff", "\x02", "\x05"];
+    let sizes = [10, 22, 5, -1, 8, 262, -1, -1];
+    for version in 2 { for status in 9 { for reserved in 2 { for i in 8 {
+        var packet = str(""); packet.push((5 - version) as u8); packet.push(status as u8); packet.push(reserved as u8); packet.append(tails[i]);
+        let expected = if version + status + reserved == 0 { sizes[i] } else { -1 };
+        let got = net_proxy::socks_boundary(packet);
+        law(n, expected > 0, got > 0, expected == got); n += 1;
+    } } } }
 }
