@@ -1,4 +1,5 @@
 namespace net_proxy;
+import net;
 import std;
 import .internal.proxy_ip;
 import os;
@@ -84,4 +85,79 @@ fn setting(upper: const u8[:], small: const u8[:]) -> u8[>..] {
 fn agent_proxy(url: const u8[:], out: Route&) -> i64 {
     var flag = str(""); let set = env("K3S_AGENT_HTTP_PROXY_ALLOWED", flag); let v = lower(flag);
     return select_proxy(url, set && (v[..] == "true" || v[..] == "t" || v[..] == "1"), setting("HTTP_PROXY", "http_proxy"), setting("HTTPS_PROXY", "https_proxy"), setting("NO_PROXY", "no_proxy"), out);
+}
+
+// The configured server selects the route once. Supervisor endpoints may change.
+fn connect_request(address: const u8[:]) -> u8[>..] {
+    var dst = Route { .. };
+    if address.len > 263 || !endpoint(lower(address), 0, dst) || dst.port == 0 { return str(""); }
+    var authority = str(dst.host);
+    if contains(dst.host, 58) { authority = str("[", dst.host, "]"); }
+    authority.append(str(":", dst.port));
+    return str("CONNECT ", authority, " HTTP/1.1\r\nHost: ", authority, "\r\n\r\n");
+}
+
+fn connect_ok(header: const u8[:]) -> bool {
+    if header.len > 16384 || find(header, "\r\n\r\n") != header.len - 4 { return false; }
+    let line, fields, found = split_once(header, "\r\n");
+    if !found || !(starts_with(line, "HTTP/1.1 ") || starts_with(line, "HTTP/1.0 ")) { return false; }
+    if line.len < 12 || line[9..12] != "200" || (line.len > 12 && line[12] != 32) { return false; }
+    for c in line { if (c < 32 && c != 9) || c == 127 { return false; } }
+    for field in split(fields, "\r\n") {
+        if field.len == 0 { continue; }
+        let name, value, ok = split_once(field, 58);
+        if !ok || name.len == 0 { return false; }
+        for c in name {
+            if !(c >= 65 && c <= 90) && !(c >= 97 && c <= 122) && !(c >= 48 && c <= 57) && !contains("!#$%&'*+-.^_|\x60~", c) { return false; }
+        }
+        for c in value { if (c < 32 && c != 9) || c == 127 { return false; } }
+    }
+    return true;
+}
+
+fn negotiate(fd: i64, request: const u8[:], deadline: i64) -> bool {
+    var offset = 0;
+    while offset < request.len {
+        if clock_ns() >= deadline { return false; }
+        let n = net::write_some(fd, request[offset..]);
+        if n < 0 { return false; }
+        if n == 0 { sleep_ms(1); }
+        offset += n;
+    }
+    // Read exactly through the terminator. The next byte belongs to TLS.
+    var header = str("");
+    while header.len < 16384 {
+        let left = deadline - clock_ns();
+        if left <= 0 { return false; }
+        let n = net::read_some(fd, header, 1);
+        if n == -2 {
+            if net::poll_read(fd, ((left + 999999) / 1000000) as i32) <= 0 { return false; }
+            continue;
+        }
+        if n != 1 { return false; }
+        if ends_with(header, "\r\n\r\n") { return clock_ns() < deadline && connect_ok(header); }
+    }
+    return false;
+}
+
+fn dial_supervisor(route: const Route&, address: const u8[:], ms: i64 = 10000) -> i64 {
+    if ms < 1 || ms > 2147483647 { return -1; }
+    let request = connect_request(address);
+    if request.len == 0 { return -1; }
+    var dst = Route { .. };
+    if !endpoint(lower(address), 0, dst) { return -1; }
+    let direct = route.scheme.len == 0 && route.port == 0 && route.host.len == 0;
+    if !direct {
+        if route.scheme[..] != "http" || route.port < 1 || route.port > 65535 { return -1; }
+        var ip: u8[16] = [0; 16];
+        if proxy_ip::parse(route.host, ip) == 0 && !dns(route.host) { return -1; }
+        dst = route;
+    }
+    let deadline = clock_ns() + ms * 1000000;
+    let fd = net::connect_tcp(dst.host, dst.port as i32, ms as i32);
+    if fd <= 0 { return -1; }
+    if clock_ns() >= deadline || (!direct && !negotiate(fd, request, deadline)) {
+        net::close(fd); return -1;
+    }
+    return fd;
 }

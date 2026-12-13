@@ -10,5 +10,14 @@ fn main() {
     assert(net_proxy::select_proxy("https://external", true, "", "proxy", "10.0.0.0/33", route) == 3 && route.port == 8080);
     assert(net_proxy::select_proxy("http://external", false, "proxy:8080", "", exclude, route) == 0 && route.port == 0);
     assert(net_proxy::select_proxy("http://external", true, "socks5://Proxy:1080", "", exclude, route) == 0 && route.host[..] == "proxy" && route.scheme[..] == "socks5");
+    assert(net_proxy::dial_supervisor(route, "svc:6443") == -1);
+    assert(net_proxy::dial_supervisor(route, "svc:6443", 0) == -1);
+    assert(route.port == 1080);
+    assert(net_proxy::connect_request("[::1]:6443") == "CONNECT [::1]:6443 HTTP/1.1\r\nHost: [::1]:6443\r\n\r\n");
+    var head = str("HTTP/1.1 200 OK\r\nX: ");
+    while head.len < 16380 { head.push(65); }
+    assert(net_proxy::connect_ok(str(head, "\r\n\r\n")));
+    assert(!net_proxy::connect_ok(str(head, "A\r\n\r\n")));
+    assert(!net_proxy::connect_ok("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"));
     print("E2E OK");
 }
