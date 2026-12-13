@@ -13,3 +13,7 @@
 ## Supervisor HTTP CONNECT
 
 验证 IPv6 方括号、主机小写、越界端口、非法字段、状态码边界、16 KiB 响应头上限和不支持的代理类型。直连及 HTTP 代理路径应读取同一 Service。拒绝、截断或超时不得交付句柄，分片的结束标志仍能识别，同包后续首字节仍可读取。真实服务联测见 kense 主仓库 ecosystem/checks/agent-http。
+
+## Agent SOCKS5
+
+核对 IPv4、IPv6、域名和端口网络字节序。拒绝未提供的方法、代理失败、非零保留字段、未知类型、空域名、截断和超时。验证分片响应和同包后续数据的首字节。双 API Server 测试见主仓库 ecosystem/checks/agent-socks。
