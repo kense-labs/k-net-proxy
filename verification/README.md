@@ -1,19 +1,19 @@
 # 有限域契约验证
 
-- 实现提交 `7d938eca1324d98b78d4ed847b3d367b68c5ff50`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
-- [端到端程序](../tests/e2e.k) 通过。验证范围为选择 k3s agent 的 HTTP、HTTPS、SOCKS5 代理端点，支持环境变量开关、IPv4/IPv6 CIDR、端口、域名后缀与回环直连。显式输入规则出错保留旧路由。仅支持 ASCII 主机、无凭据的代理地址，不进行 DNS、代理拨号或系统环境修改。
-- [独立判据及枚举](model.k) 生成 448 个观察值，期望为真的有 387 个，为假的有 61 个。
-- 输入边界为八个主机、七类直连规则、代理开关、两个目标端口、有效和非法代理，独立位图核对结果及失败保留。另测 .svc、集群域名、Pod 和 Service 网段、IPv6 代理与非法前缀。未验证真实代理连接。
-- 契约文件 SHA-256 为 `95f6d8573aab54092890ea7bfd58b78c4edfff4d99d654cc9b4ffb8c8c6d0784`。
+- 实现提交 `b3e63ff77e0df2c1c87ad65fa98e98fd035f2ca3`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
+- [端到端程序](../tests/e2e.k) 通过。验证范围为选择 k3s agent 的 HTTP、HTTPS、SOCKS5 代理端点，支持环境变量开关、IPv4/IPv6 CIDR、端口、域名后缀与回环直连。显式输入规则出错保留旧路由。仅支持 ASCII 主机、无凭据的代理地址。新增 Supervisor 直连和 HTTP CONNECT，严格识别 HTTP/1.0、1.1 的 200 响应。
+- [独立判据及枚举](model.k) 生成 582 个观察值，期望为真的有 398 个，为假的有 184 个。
+- 输入边界为八个主机、七类直连规则、代理开关、两个目标端口、有效和非法代理，独立位图核对结果及失败保留。另测 .svc、集群域名、Pod 和 Service 网段、IPv6 代理与非法前缀。126 组版本、状态、字段和终止符组合，8 组目标及规范报文。模型不执行套接字或 DNS。
+- 契约文件 SHA-256 为 `48cc23db4cc37ef996a885648c86d3bb572234c67321749b2a6ffe238650bb26`。
 
 ## 结果
 
 ```text
-states: 895 generated, 448 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=447 Evaluate=447
+states: 1163 generated, 582 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=581 Evaluate=581
 VERDICT: PASS
-states: 897 generated, 449 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=448 Evaluate=448
+states: 1165 generated, 583 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=582 Evaluate=582
 VERDICT: PASS
 ```
 
@@ -21,7 +21,7 @@ TLC 穷举前 N−1 和全部 N 个观察值。每个编号由 K 测试程序的
 
 ## 反例
 
-在临时副本把 `skip == 0 && item.host` 改为 `skip != 0 && item.host` 后，第 4 号观察值出现反例。预期 1，实际 1，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
+在临时副本把 `line[9..12] != "200"` 改为 `line[9..12] != "407"` 后，第 448 号观察值出现反例。预期 1，实际 0，后置条件 1。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
 
 ## 复核
 
